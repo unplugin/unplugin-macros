@@ -1,4 +1,4 @@
-import { hash } from 'node:crypto'
+import { hash, createHash } from 'node:crypto'
 import { isBuiltin } from 'node:module'
 import { MagicStringAST } from 'magic-string-ast'
 import { analyze, type Binding } from 'yuku-analyzer'
@@ -48,6 +48,11 @@ export interface MacroAst {
 export const VIRTUAL_ID_PREFIX = 'virtual:unplugin-macros/'
 export const VIRTUAL_ID_PATTERN: RegExp = /^virtual:unplugin-macros\//
 
+export interface MacroAsset {
+  type: 'css'
+  content: string
+}
+
 /**
  * Represents the context object passed to macros.
  */
@@ -55,6 +60,7 @@ export interface MacroContext {
   id: string
   source: string
   emitFile: UnpluginBuildContext['emitFile']
+  addAsset: (asset: MacroAsset) => void
   /**
    * AST handles for this macro invocation and its enclosing file.
    *
@@ -109,6 +115,7 @@ export interface TransformContext {
   deps: Map<string, Set<string>>
   attrs: Record<string, string>
   virtualModules?: Map<string, string>
+  assets?: Map<string, string>
   getRunner: () => Promise<MacroRunner>
 }
 
@@ -136,6 +143,8 @@ export async function transformMacros(
 
   const skip = new Set<Macro>()
   const virtualImports = new Map<string, string>()
+  const assetImports = new Set<string>()
+
   const runner = await getRunner()
   deps.set(id, new Set())
   let generatedExportIndex = 0
@@ -161,6 +170,32 @@ export async function transformMacros(
 
   if (needWrap) {
     s.prepend(`function $macros$wrap(value) { return value }\n`)
+  }
+
+  if (assetImports.size > 0) {
+    const imports = [...assetImports].map(
+      (key) => `import ${JSON.stringify(VIRTUAL_ID_PREFIX + key)};`,
+    )
+    s.append(`\n${imports.join('\n')}\n`)
+  }
+
+  function addAsset(asset: MacroAsset): void {
+    const type = asset?.type
+    if (type !== 'css') {
+      throw new TypeError(
+        `Unsupported macro asset type ${JSON.stringify(type)}. Only "css" is supported.`,
+      )
+    }
+    if (typeof asset.content !== 'string') {
+      throw new TypeError('The content of a macro asset must be a string.')
+    }
+
+    const hash = createHash('sha256')
+    hash.update(asset.content)
+    const id = `${hash.digest('hex')}.${asset.type}`
+
+    context.assets?.set(id, asset.content)
+    assetImports.add(id)
   }
 
   function importValue(value: unknown): string {
@@ -440,6 +475,7 @@ export async function transformMacros(
         id,
         source,
         emitFile: unpluginContext.emitFile,
+        addAsset,
         ast: {
           call: callNode,
           program,

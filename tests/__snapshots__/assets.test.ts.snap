@@ -1,0 +1,24 @@
+// Vitest Snapshot v1, https://vitest.dev/guide/snapshot.html
+
+exports[`assets > dedupe 1`] = `
+"// entry.js
+import "virtual:unplugin-macros/29c6914c0305ec66dd4c28e7ffb7f43499310e08fc080f25ce12d6a925fda581.css";
+import "virtual:unplugin-macros/66e42e01ba9fec8cdb5ac00ee4e01841d6108724cc9c4d89b53914f98c1e9e41.css";
+import "virtual:unplugin-macros/e78520d675b36794870013fac7ecc5b904a64ecceb43e559578f575592b3b2ed.css";
+
+undefined;
+undefined;
+undefined;
+undefined;
+"
+`;
+
+exports[`assets > promise 1`] = `
+"// promise.js
+import "virtual:unplugin-macros/36d5cf5bdc3c09d04be5b1b18494d207dd71bd4dc155b3c0c15cb4d8e5736e12.css";
+import "virtual:unplugin-macros/e77e89aeb504240c93f9d58e4064c05bf541a2f796236f3ae6ac2efe195e03e1.css";
+
+undefined;
+undefined;
+"
+`;

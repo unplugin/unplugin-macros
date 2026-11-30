@@ -11,6 +11,8 @@ export function build(
     Macros(options),
     {
       treeshake: false,
+      // rolldown can't bunlde css
+      external: [/\.css$/],
       experimental: {
         attachDebugInfo: 'none',
       },
