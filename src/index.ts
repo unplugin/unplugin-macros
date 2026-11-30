@@ -19,6 +19,7 @@ import type { VitestPluginContext } from 'vitest/node'
 export { defineMacro } from './core/define.ts'
 export {
   transformMacros,
+  type MacroAsset,
   type MacroContext,
   type TransformContext,
 } from './core/index.ts'
@@ -41,9 +42,17 @@ export const Macros: UnpluginInstance<Options | undefined, false> =
      * Entries are content-addressed, so they can be safely shared
      * across plugin instances.
      */
-    const virtualModules = options.virtualModules
-      ? new Map<string, string>()
-      : undefined
+    const registry = new Map<string, string>()
+
+    const assetsByModule = new Map<string, Map<string, string>>()
+
+    function getAsset(key: string) {
+      for (const assets of assetsByModule.values()) {
+        if (assets.has(key)) {
+          return assets.get(key)
+        }
+      }
+    }
 
     let initPromise: Promise<MacroRunner> | undefined
     function getRunner() {
@@ -60,39 +69,46 @@ export const Macros: UnpluginInstance<Options | undefined, false> =
         await runner.close?.()
       },
 
-      ...(virtualModules && {
-        resolveId: {
-          filter: { id: VIRTUAL_ID_PATTERN },
-          handler: (id) => id,
-        },
+      resolveId: {
+        filter: { id: VIRTUAL_ID_PATTERN },
+        handler: (id) => id,
+      },
 
-        load: {
-          filter: { id: VIRTUAL_ID_PATTERN },
-          handler(id) {
-            const code = virtualModules.get(id.slice(VIRTUAL_ID_PREFIX.length))
-            if (code == null) {
-              throw new Error(
-                `Macro virtual module ${id} is not found. ` +
-                  `It may be caused by a stale bundler cache from a previous build; try clearing the cache.`,
-              )
-            }
-            return code
-          },
+      load: {
+        filter: { id: VIRTUAL_ID_PATTERN },
+        handler(id) {
+          const key = id.slice(VIRTUAL_ID_PREFIX.length)
+          const code = registry.get(key) ?? getAsset(key)
+          if (code == null) {
+            throw new Error(
+              `Macro virtual module ${id} is not found. ` +
+                `It may be caused by a stale bundler cache from a previous build; try clearing the cache.`,
+            )
+          }
+          return code
         },
-      }),
+      },
 
       transform: {
         filter: { id: { include, exclude } },
-        handler: withMagicString(function (s, id) {
-          return transformMacros({
+        handler: withMagicString(async function (s, id) {
+          const assets = new Map<string, string>()
+          await transformMacros({
             s,
             id,
             getRunner,
             deps,
             attrs: options.attrs,
-            virtualModules,
+            virtualModules: options.virtualModules ? registry : undefined,
+            assets,
             unpluginContext: this,
           })
+          if (assets.size > 0) {
+            assetsByModule.set(id, assets)
+          } else {
+            // replace old assets
+            assetsByModule.delete(id)
+          }
         }),
       },
 
