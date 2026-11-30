@@ -44,6 +44,16 @@ export const Macros: UnpluginInstance<Options | undefined, false> =
      */
     const registry = new Map<string, string>()
 
+    const assetsByModule = new Map<string, Map<string, string>>()
+
+    function getAsset(key: string) {
+      for (const assets of assetsByModule.values()) {
+        if (assets.has(key)) {
+          return assets.get(key)
+        }
+      }
+    }
+
     let initPromise: Promise<MacroRunner> | undefined
     function getRunner() {
       return (initPromise ??= Promise.resolve(runner.init?.()).then(
@@ -67,7 +77,8 @@ export const Macros: UnpluginInstance<Options | undefined, false> =
       load: {
         filter: { id: VIRTUAL_ID_PATTERN },
         handler(id) {
-          const code = registry.get(id.slice(VIRTUAL_ID_PREFIX.length))
+          const key = id.slice(VIRTUAL_ID_PREFIX.length)
+          const code = registry.get(key) ?? getAsset(key)
           if (code == null) {
             throw new Error(
               `Macro virtual module ${id} is not found. ` +
@@ -80,17 +91,24 @@ export const Macros: UnpluginInstance<Options | undefined, false> =
 
       transform: {
         filter: { id: { include, exclude } },
-        handler: withMagicString(function (s, id) {
-          return transformMacros({
+        handler: withMagicString(async function (s, id) {
+          const assets = new Map<string, string>()
+          await transformMacros({
             s,
             id,
             getRunner,
             deps,
             attrs: options.attrs,
             virtualModules: options.virtualModules ? registry : undefined,
-            assets: registry,
+            assets,
             unpluginContext: this,
           })
+          if (assets.size > 0) {
+            assetsByModule.set(id, assets)
+          } else {
+            // replace old assets
+            assetsByModule.delete(id)
+          }
         }),
       },
 
