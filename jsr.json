@@ -1,6 +1,6 @@
 {
   "name": "@unplugin/macros",
-  "version": "0.23.4",
+  "version": "0.23.5",
   "exports": {
     "./index": "./src/index.ts",
     "./esbuild": "./src/esbuild.ts",
