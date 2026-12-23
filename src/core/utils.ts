@@ -1,5 +1,16 @@
-import { is } from 'yuku-ast'
-import type { Expression, Identifier, Super } from 'yuku-parser'
+import { is } from 'yuku/utils'
+import type {
+  Expression,
+  Identifier,
+  ImportAttributeKey,
+  ModuleExportName,
+  Super,
+} from 'yuku'
+
+/** The name an `Identifier` or a string literal spells, e.g. in `export { 'a-b' as c }`. */
+export function nameOf(node: ModuleExportName | ImportAttributeKey): string {
+  return node.type === 'Identifier' ? node.name : node.value
+}
 
 /**
  * Flattens a member chain into its root identifier and the dotted path leading

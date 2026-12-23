@@ -57,6 +57,10 @@ export type OptionsResolved = Omit<Required<Options>, 'enforce'> & {
   enforce?: Options['enforce']
 }
 
+const RE_JS = /\.[cm]?[jt]sx?$/
+const RE_NODE_MODULES = /node_modules/
+const RE_DTS = /\.d\.[cm]?ts$/
+
 /**
  * Resolves the options for the plugin.
  *
@@ -65,8 +69,8 @@ export type OptionsResolved = Omit<Required<Options>, 'enforce'> & {
  */
 export function resolveOptions(options: Options): OptionsResolved {
   return {
-    include: options.include || [/\.[cm]?[jt]sx?$/],
-    exclude: options.exclude || [/node_modules/, /\.d\.[cm]?ts$/],
+    include: options.include || [RE_JS],
+    exclude: options.exclude || [RE_NODE_MODULES, RE_DTS],
     runner: options.runner || nativeRunner(),
     enforce: 'enforce' in options ? options.enforce : 'pre',
     attrs: options.attrs || { type: 'macro' },

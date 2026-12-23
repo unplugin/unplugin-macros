@@ -1,23 +1,27 @@
 import { hash } from 'node:crypto'
 import { isBuiltin } from 'node:module'
 import { MagicStringAST } from 'magic-string-ast'
-import { analyze, type Binding } from 'yuku-analyzer'
-import { is, isWrapper, literalValue, nameOf, walkAsync } from 'yuku-ast'
-import { resolveMemberChain } from './utils.ts'
+import {
+  parse,
+  walk,
+  type Binding,
+  type CallExpression,
+  type ExportAllDeclaration,
+  type ExportNamedDeclaration,
+  type Expression,
+  type ImportAttribute,
+  type Node,
+  type Program,
+  type StringLiteral,
+  type Super,
+} from 'yuku'
+import { is } from 'yuku/utils'
+import { nameOf, resolveMemberChain } from './utils.ts'
 import type { MacroRunner } from '../runner/index.ts'
 import type { RolldownString } from 'rolldown-string'
 import type { UnpluginBuildContext, UnpluginContext } from 'unplugin'
-import type {
-  CallExpression,
-  ExportAllDeclaration,
-  ExportNamedDeclaration,
-  Expression,
-  ImportAttribute,
-  Node,
-  Program,
-  StringLiteral,
-  Super,
-} from 'yuku-parser'
+
+const RE_IDENTIFIER = /^[A-Za-z_$][\w$]*$/u
 
 /** Node types whose children are a statement list, where `;` is a no-op. */
 const STATEMENT_LIST_TYPES: ReadonlySet<string> = new Set([
@@ -97,7 +101,8 @@ export interface IdentifierMacro extends MacroBase {
 }
 export type Macro = CallMacro | IdentifierMacro
 type MacroExportDeclaration = (
-  ExportNamedDeclaration | ExportAllDeclaration
+  | ExportNamedDeclaration
+  | ExportAllDeclaration
 ) & {
   source: StringLiteral
 }
@@ -121,8 +126,8 @@ export async function transformMacros(
   const { id, unpluginContext, deps, attrs, getRunner } = context
 
   const source = context.s.toString()
-  const mod = analyze(source, { path: id })
-  const program = mod.ast
+  const mod = parse(source, { path: id, analyze: true })
+  const program = mod.program
   const s = new MagicStringAST(context.s as any)
 
   const imports = recordImports()
@@ -237,13 +242,13 @@ export async function transformMacros(
     const macros: Macro[] = []
     const skippedNodes = new Set<Node>()
 
-    mod.walk({
+    walk(program, {
       enter(node, ctx) {
         if (skippedNodes.has(node)) {
           return ctx.skip()
         }
 
-        if (node.type.startsWith('TS') && !isWrapper(node)) {
+        if (node.type.startsWith('TS') && !is.Wrapper(node)) {
           return ctx.skip()
         }
 
@@ -278,7 +283,7 @@ export async function transformMacros(
             node: isAwait ? parent! : call,
             id: resolved.id,
             binding: resolved.binding,
-            // eslint-disable-next-line baseline-js/use-baseline
+
             args: call.arguments,
             isAwait,
             parent,
@@ -388,7 +393,7 @@ export async function transformMacros(
       )
 
       for (const name of names) {
-        const exportName = /^[A-Za-z_$][\w$]*$/u.test(name)
+        const exportName = RE_IDENTIFIER.test(name)
           ? name
           : JSON.stringify(name)
         exportValue(exportName, exported[name])
@@ -450,25 +455,29 @@ export async function transformMacros(
       const args: any[] = []
       for (const arg of macro.args) {
         if (is.Literal(arg)) {
-          args.push(literalValue(arg))
+          args.push(arg.value)
           continue
         }
 
         const code = source.slice(arg.start, arg.end)
         const s = new MagicStringAST(code, { offset: -arg.start })
 
-        await walkAsync(arg, {
-          async enter(node, ctx) {
+        const subMacros: Macro[] = []
+        walk(arg, {
+          enter(node, ctx) {
             const subMacro = macros.find((macro) => macro.node === node)
-            // eslint-disable-next-line unicorn/prefer-early-return
+
             if (subMacro) {
-              skip.add(subMacro)
-              const result = await executeMacro(subMacro, runner, id)
-              overwriteMacro(s, subMacro, stringifyValue(result))
+              subMacros.push(subMacro)
               ctx.skip()
             }
           },
         })
+        for (const subMacro of subMacros) {
+          skip.add(subMacro)
+          const result = await executeMacro(subMacro, runner, id)
+          overwriteMacro(s, subMacro, stringifyValue(result))
+        }
 
         const AsyncFunction = Object.getPrototypeOf(
           async function () {},

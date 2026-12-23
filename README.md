@@ -118,14 +118,14 @@ See more in [Bun Macros](https://bun.sh/blog/bun-macros).
 
 Every macro is invoked with a `MacroContext` as its `this`. The most useful fields are:
 
-| Field             | Description                                                                       |
-| ----------------- | --------------------------------------------------------------------------------- |
-| `id`              | Absolute path of the file being transformed.                                      |
-| `source`          | Full source code of the file.                                                     |
+| Field             | Description                                                                                   |
+| ----------------- | --------------------------------------------------------------------------------------------- |
+| `id`              | Absolute path of the file being transformed.                                                  |
+| `source`          | Full source code of the file.                                                                 |
 | `ast.call`        | `CallExpression` AST node of this macro invocation (`await` / tagged template are unwrapped). |
-| `ast.program`     | `Program` AST of the whole file.                                                  |
-| `emitFile`        | Emit additional bundle assets.                                                    |
-| `unpluginContext` | The underlying unplugin build context — experimental, may change.                 |
+| `ast.program`     | `Program` AST of the whole file.                                                              |
+| `emitFile`        | Emit additional bundle assets.                                                                |
+| `unpluginContext` | The underlying unplugin build context — experimental, may change.                             |
 
 `ast.call` carries the source offsets (`start`, `end`) of the invocation, which is enough to build callsite-aware macros without paying for a runtime stack walk:
 
@@ -189,7 +189,7 @@ Macros({ runner: nativeRunner() })
 
 Bundles each macro module with [unrun](https://github.com/Gugustinette/unrun)
 (Rolldown) before executing it, so everything Rolldown understands works: `enum`
-and other non-erasable TypeScript syntax, JSX, extensionless imports *inside* the
+and other non-erasable TypeScript syntax, JSX, extensionless imports _inside_ the
 macro module, `tsconfig` paths, and aliases or plugins via `inputOptions`.
 
 Requires `unrun` to be installed — it is an optional peer dependency.

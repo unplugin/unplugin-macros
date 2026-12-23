@@ -39,18 +39,18 @@ export interface TransformContext {
 // #endregion
 
 // #region Types
-export type UnrunRunnerOptions = Omit<Options, "path" | "preset">;
+export type UnrunRunnerOptions = Omit<Options$1, "path" | "preset">;
 // #endregion
 
 // #region Functions
 export declare function defineMacro<Args extends any[], Return>(_: (this: MacroContext, ..._: Args) => Return): (..._: Args) => Return;
 export declare function nativeRunner(_?: NativeRunnerOptions): MacroRunner;
 export declare function resolveMacroPath(_: string, _: string): string;
-export declare function resolveOptions(_: Options$1): OptionsResolved;
+export declare function resolveOptions(_: Options): OptionsResolved;
 export declare function transformMacros(_: TransformContext): Promise<void>;
 export declare function unrunRunner(_?: UnrunRunnerOptions): MacroRunner;
 // #endregion
 
 // #region Variables
-export declare const Macros: UnpluginInstance<Options$1 | undefined, false>;
+export declare const Macros: UnpluginInstance<Options | undefined, false>;
 // #endregion
