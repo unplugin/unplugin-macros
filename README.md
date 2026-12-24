@@ -125,6 +125,8 @@ Every macro is invoked with a `MacroContext` as its `this`. The most useful fiel
 | `ast.call`        | `CallExpression` AST node of this macro invocation (`await` / tagged template are unwrapped). |
 | `ast.program`     | `Program` AST of the whole file.                                                              |
 | `emitFile`        | Emit additional bundle assets.                                                                |
+| `addModule`       | Register a virtual module and get its id.                                                     |
+| `addImport`       | Add a side-effect import to the file being transformed.                                       |
 | `unpluginContext` | The underlying unplugin build context — experimental, may change.                             |
 
 `ast.call` carries the source offsets (`start`, `end`) of the invocation, which is enough to build callsite-aware macros without paying for a runtime stack walk:
@@ -148,6 +150,31 @@ import { $callsite } from './macros.ts' with { type: 'macro' }
 
 console.log($callsite()) // → 'main.ts:3:12'
 ```
+
+#### Generating Modules
+
+`emitFile` writes a file straight to the output, and nothing references it. To have the bundler process generated code instead, such as CSS, register it as a module with `addModule` and import it with `addImport`:
+
+```ts
+// macros.ts
+import type { MacroContext } from 'unplugin-macros'
+
+export function css(this: MacroContext, code: string): void {
+  const id = this.addModule({ code, ext: 'css' })
+  this.addImport(id)
+}
+```
+
+```ts
+// main.ts
+import { css } from './macros.ts' with { type: 'macro' }
+
+css('.foo { color: red }')
+```
+
+- `ext` defaults to `'js'`. Other types need support from your bundler: Vite handles CSS out of the box, others may need a plugin or loader.
+- Modules with the same content are only bundled once.
+- `addImport` also accepts regular specifiers, e.g. `this.addImport('./reset.css')`. Relative ones are resolved from the file calling the macro.
 
 ### TypeScript
 

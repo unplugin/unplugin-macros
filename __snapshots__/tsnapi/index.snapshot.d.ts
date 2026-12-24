@@ -6,8 +6,14 @@ export interface MacroContext {
   id: string;
   source: string;
   emitFile: UnpluginBuildContext["emitFile"];
+  addModule: (_: MacroModule) => string;
+  addImport: (_: string) => void;
   ast: MacroAst;
   unpluginContext: UnpluginBuildContext & UnpluginContext;
+}
+export interface MacroModule {
+  code: string;
+  ext?: string;
 }
 export interface MacroRunner {
   init?: () => Thenable<void>;
@@ -34,6 +40,7 @@ export interface TransformContext {
   deps: Map<string, Set<string>>;
   attrs: Record<string, string>;
   virtualModules?: Map<string, string>;
+  addedModules?: Map<string, string>;
   getRunner: () => Promise<MacroRunner>;
 }
 // #endregion
