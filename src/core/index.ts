@@ -22,6 +22,10 @@ import type { RolldownString } from 'rolldown-string'
 import type { UnpluginBuildContext, UnpluginContext } from 'unplugin'
 
 const RE_IDENTIFIER = /^[A-Za-z_$][\w$]*$/u
+/** Matches stringified numbers and bigints that are literals or negative. */
+const RE_NUMERIC = /^[-\d]/
+/** Matches code that can continue an expression on the previous line. */
+const RE_CONTINUATION = /^[-([/]/
 
 /** Node types whose children are a statement list, where `;` is a no-op. */
 const STATEMENT_LIST_TYPES: ReadonlySet<string> = new Set([
@@ -245,31 +249,74 @@ export async function transformMacros(
   }
 
   /**
-   * An object literal at the head of an expression statement parses as a
-   * block, so a macro inlined there has to be parenthesized: `macro().foo`
-   * -> `({ ... }).foo`.
+   * Adapts an inlined value to its surroundings, so that it is still parsed as
+   * a single expression.
    */
   function parenthesize(macro: Macro, value: string): string {
-    if (!value.startsWith('{')) return value
+    if (RE_NUMERIC.test(value) && isNumericUnsafe(macro, value)) {
+      value = `(${value})`
+    }
 
     // Walk up while the ancestor still begins at the macro, i.e. while the
     // macro is the leftmost token of the enclosing expression.
+    const { start } = macro.node
     let node = macro.parent
-    while (node && node.start === macro.node.start) {
-      if (node.type === 'ExpressionStatement') {
-        // The added `(` can be swallowed by ASI as a call on the previous
-        // line, so guard it with a `;`. That is only safe where an empty
-        // statement is — a statement list — and it is also the only place
-        // the hazard exists: every other statement position is preceded by
-        // a token that cannot continue an expression.
-        const parent = mod.parentOf(node)
-        return STATEMENT_LIST_TYPES.has(parent?.type as string)
-          ? `;(${value})`
-          : `(${value})`
-      }
+    while (
+      node &&
+      node.start === start &&
+      node.type !== 'ExpressionStatement'
+    ) {
       node = mod.parentOf(node)
     }
+
+    const isStatement =
+      node?.type === 'ExpressionStatement' && node.start === start
+    const isArrowBody =
+      node?.type === 'ArrowFunctionExpression' && node.body.start === start
+
+    // An object literal at the head of an expression statement or an arrow
+    // function body parses as a block: `macro().foo` -> `({ ... }).foo`.
+    if (value.startsWith('{') && (isStatement || isArrowBody)) {
+      value = `(${value})`
+    }
+
+    // The value can be swallowed by ASI as a continuation of the previous
+    // line, so guard it with a `;`. That is only safe where an empty
+    // statement is — a statement list — and it is also the only place
+    // the hazard exists: every other statement position is preceded by
+    // a token that cannot continue an expression.
+    if (
+      isStatement &&
+      RE_CONTINUATION.test(value) &&
+      STATEMENT_LIST_TYPES.has(mod.parentOf(node!)?.type as string)
+    ) {
+      value = `;${value}`
+    }
     return value
+  }
+
+  /**
+   * Whether a numeric literal would bind to its parent differently than the
+   * macro does: `3.toFixed()`, `--1`, `-1 ** 2`.
+   */
+  function isNumericUnsafe(macro: Macro, value: string): boolean {
+    const { start } = macro.node
+    const parent = macro.isAwait ? mod.parentOf(macro.parent!) : macro.parent
+    switch (parent?.type) {
+      case 'MemberExpression':
+        return parent.object.start === start
+      case 'TSNonNullExpression':
+        return true
+      case 'UnaryExpression':
+        return parent.operator === '-' && value.startsWith('-')
+      case 'BinaryExpression':
+        return (
+          value.startsWith('-') &&
+          parent.operator === (parent.left.start === start ? '**' : '-')
+        )
+      default:
+        return false
+    }
   }
 
   /**
@@ -530,7 +577,11 @@ export async function transformMacros(
         for (const subMacro of subMacros) {
           skip.add(subMacro)
           const result = await executeMacro(subMacro, runner, id)
-          overwriteMacro(s, subMacro, stringifyValue(result))
+          overwriteMacro(
+            s,
+            subMacro,
+            parenthesize(subMacro, stringifyValue(result)),
+          )
         }
 
         const AsyncFunction = Object.getPrototypeOf(
@@ -588,6 +639,11 @@ export async function transformMacros(
     const ty = typeof value
     if (ty === 'bigint') {
       return `${value}n`
+    }
+    if (ty === 'number') {
+      // `JSON.stringify` turns non-finite numbers into `null`, and both
+      // `JSON.stringify` and `String` drop the sign of `-0`.
+      return Object.is(value, -0) ? '-0' : String(value)
     }
     if (ty === 'function') {
       needWrap = true
