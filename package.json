@@ -44,7 +44,7 @@
   "devEngines": {
     "packageManager": {
       "name": "pnpm",
-      "version": "12.30.1",
+      "version": "12.31.0",
       "onFail": "download"
     }
   },
@@ -76,7 +76,7 @@
     "magic-string-ast": "^2.1.1",
     "rolldown-string": "^0.3.1",
     "unplugin": "^3.8.0",
-    "yuku": "^0.30.2"
+    "yuku": "^0.31.0"
   },
   "devDependencies": {
     "@sxzz/eslint-config": "^9.1.0",
@@ -85,7 +85,7 @@
     "bumpp": "^12.3.0",
     "dedent": "^1.7.2",
     "eslint": "^10.17.0",
-    "oxfmt": "^0.84.0",
+    "oxfmt": "^0.85.0",
     "rolldown": "^1.6.0",
     "tsdown": "^0.23.12",
     "tsdown-preset-sxzz": "^0.7.1",
